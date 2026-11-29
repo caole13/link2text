@@ -1,4 +1,4 @@
-"""语音识别：优先本地 faster-whisper，可选 OpenAI Whisper API。长音频自动分段后按时间合并。"""
+"""语音识别：中文优先阿里 FunASR SenseVoice-Small，外文优先 faster-whisper，可选 OpenAI Whisper API。长音频自动分段后按时间合并。"""
 import glob
 import os
 import re
