@@ -4,7 +4,7 @@
 
 粘贴一个分享链接 → 自动判断有没有视频：
 
-- **有视频**：下载（只下音轨）→ ffmpeg 转 MP3 → faster-whisper 识别成带时间戳的文字
+- **有视频**：下载（只下音轨）→ ffmpeg 转 MP3 → **智能双引擎识别**（中文优先阿里 FunASR SenseVoice-Small，外文走 faster-whisper large-v3-turbo）→ 生成带精确毫秒时间戳的字幕与文稿
 - **没视频**：直接提取网页正文
 
 页面上可以播放 / 拖动 / 下载 MP3，点时间戳跳转，搜索关键词，复制文字，下载 TXT / SRT。
@@ -21,7 +21,7 @@ link2text/
     ├── app.py           FastAPI 入口、任务队列、下载接口、自动清理
     ├── extract.py       平台识别与抓取（yt-dlp + 抖音/快手/小红书/公众号专用解析 + 网页正文）
     ├── media.py         ffmpeg：转 MP3、静音检测、切分
-    ├── asr.py           faster-whisper / OpenAI Whisper，长音频分段识别后合并
+    ├── asr.py           双引擎路由（FunASR SenseVoice-Small 中文 / faster-whisper 英文与外文）
     ├── errors.py        错误码 → 中文真实原因
     └── config.py        配置
 ```

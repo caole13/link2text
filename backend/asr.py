@@ -1,6 +1,8 @@
 """语音识别：优先本地 faster-whisper，可选 OpenAI Whisper API。长音频自动分段后按时间合并。"""
 import glob
 import os
+import re
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -16,7 +18,120 @@ _model_desc = ""
 _load_lock = threading.Lock()
 _run_lock = threading.Lock()   # 同一时刻只跑一个识别任务，避免显存/CPU 爆掉
 
+_sensevoice_model = None
+_vad_model = None
+_sensevoice_lock = threading.Lock()
+
 ZH_PROMPT = "以下是普通话的句子，使用简体中文，并带有标点符号。"
+
+
+def funasr_available():
+    try:
+        import funasr_onnx  # noqa: F401
+        import modelscope   # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _load_sensevoice(on_status):
+    global _sensevoice_model, _vad_model
+    with _sensevoice_lock:
+        if _sensevoice_model is not None and _vad_model is not None:
+            return _sensevoice_model, _vad_model
+        on_status("正在准备阿里 FunASR SenseVoice-Small 识别引擎…")
+        from funasr_onnx import SenseVoiceSmall, Fsmn_vad
+        from modelscope.hub.snapshot_download import snapshot_download
+        from modelscope.hub.file_download import model_file_download
+
+        on_status("正在加载语音端点检测模型 (Fsmn-VAD)…")
+        vad_path = snapshot_download(config.VAD_MODEL_ID)
+        vad = Fsmn_vad(vad_path, quantize=True)
+
+        on_status("正在加载阿里 SenseVoice-Small 中文高精模型…")
+        sv_path = snapshot_download(config.SENSEVOICE_MODEL_ID)
+        bpe_file = Path(sv_path) / "chn_jpn_yue_eng_ko_spectok.bpe.model"
+        if not bpe_file.exists():
+            f = model_file_download("iic/SenseVoiceSmall", "chn_jpn_yue_eng_ko_spectok.bpe.model")
+            shutil.copyfile(f, str(bpe_file))
+
+        sv = SenseVoiceSmall(sv_path, batch_size=1, quantize=True)
+        _sensevoice_model, _vad_model = sv, vad
+        print("[asr] FunASR SenseVoice-Small 引擎已就绪", flush=True)
+        return _sensevoice_model, _vad_model
+
+
+def _transcribe_funasr(mp3_path, duration, on_progress, is_cancelled):
+    sv, vad = _load_sensevoice(lambda msg: on_progress(0.0, msg))
+    on_progress(0.05, "正在用 Fsmn-VAD 切分有效人声端点…")
+    if is_cancelled():
+        raise AppError("CANCELLED", "任务已被取消")
+
+    vad_res = vad(str(mp3_path))
+    import librosa
+    from zhconv import convert
+
+    if not vad_res or not vad_res[0]:
+        on_progress(0.2, "未检测到明确端点，正在全段识别…")
+        wav, _ = librosa.load(str(mp3_path), sr=16000)
+        res = sv(wav, language="zh")
+        if res and res[0]:
+            clean = re.sub(r"<\|.*?\|>", "", res[0]).strip()
+            clean = convert(clean, "zh-cn")
+            if clean:
+                return [{"start": 0.0, "end": round(duration, 2), "text": clean}], "zh", "FunASR SenseVoice-Small (onnx)"
+        return [], "zh", "FunASR SenseVoice-Small (onnx)"
+
+    items = vad_res[0]
+    total_items = len(items)
+
+    on_progress(0.12, f"已切分 {total_items} 处有效语音段，正在载入音轨…")
+    wav, _ = librosa.load(str(mp3_path), sr=16000)
+
+    all_segs = []
+    for idx, item in enumerate(items):
+        if is_cancelled():
+            raise AppError("CANCELLED", "任务已被取消")
+        st_ms, en_ms = item[0], item[1]
+        chunk = wav[int(st_ms * 16) : int(en_ms * 16)]
+        if len(chunk) < 800:  # <50ms 杂音跳过
+            continue
+        frac = 0.15 + 0.85 * (idx / max(total_items, 1))
+        on_progress(frac, f"正在用 FunASR 识别普通话… ({idx + 1}/{total_items})")
+
+        res = sv(chunk, language="zh")
+        if res and res[0]:
+            clean = re.sub(r"<\|.*?\|>", "", res[0]).strip()
+            clean = convert(clean, "zh-cn")
+            if clean:
+                all_segs.append({
+                    "start": round(st_ms / 1000.0, 2),
+                    "end": round(en_ms / 1000.0, 2),
+                    "text": clean
+                })
+
+    on_progress(1.0, "中文识别完成")
+    return all_segs, "zh", "FunASR SenseVoice-Small (onnx)"
+
+
+def detect_language_snippet(mp3_path):
+    """提取音频前 10-15 秒进行语种预判"""
+    try:
+        if funasr_available():
+            sv, _ = _load_sensevoice(lambda _: None)
+            import librosa
+            wav, _ = librosa.load(str(mp3_path), sr=16000, duration=15)
+            if len(wav) >= 1600:
+                res = sv(wav, language="auto")
+                if res and res[0]:
+                    tag = res[0]
+                    if any(t in tag for t in ("<|zh|>", "<|yue|>")):
+                        return "zh"
+                    if "<|en|>" in tag:
+                        return "en"
+    except Exception:
+        pass
+    return None
 
 
 def _add_cuda_dll_dirs():
@@ -142,7 +257,7 @@ def _transcribe_openai(mp3, language):
 def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled):
     """on_progress(frac 0~1, detail)。返回 (segments, language, engine_desc)"""
     backend = pick_backend()
-    language = None if language in (None, "", "auto") else language
+    norm_lang = None if language in (None, "", "auto") else str(language).lower()
 
     def check():
         if is_cancelled():
@@ -150,6 +265,25 @@ def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled
 
     with _run_lock:
         check()
+
+        # 1. 语言路由决策
+        # 显式指定 zh/zh-cn/chinese，或 auto 模式下探测前 10-15s 音频
+        use_funasr = False
+        if config.ZH_ENGINE == "funasr" and funasr_available():
+            if norm_lang in ("zh", "zh-cn", "chinese"):
+                use_funasr = True
+            elif norm_lang is None:
+                on_progress(0.0, "正在探测音频语言…")
+                detected_lang = detect_language_snippet(mp3_path)
+                if detected_lang == "zh":
+                    use_funasr = True
+                    norm_lang = "zh"
+
+        if use_funasr:
+            segs, lang, engine = _transcribe_funasr(mp3_path, duration, on_progress, is_cancelled)
+            return segs, lang, engine
+
+        # 2. 其它语种或 Whisper 路由
         if backend == "local":
             _load_model(lambda msg: on_progress(0.0, msg))
             engine = _model_desc
@@ -166,7 +300,7 @@ def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled
         chunks = plan_chunks(duration, chunk_len, silences)
         n = len(chunks)
 
-        all_segs, detected = [], language
+        all_segs, detected = [], norm_lang
         for i, (st, en) in enumerate(chunks):
             check()
             label = f"第 {i + 1}/{n} 段" if n > 1 else ""

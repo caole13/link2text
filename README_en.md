@@ -4,7 +4,7 @@
 
 Paste a share link → Automatically determine if there is a video:
 
-- **With Video**: Download audio track → ffmpeg to MP3 → faster-whisper transcribes to timestamped text & subtitles (TXT / SRT)
+- **With Video**: Download audio track → ffmpeg to MP3 → **Dual-Engine Smart Routing** (Alibaba FunASR SenseVoice-Small for Chinese, faster-whisper large-v3-turbo for English & multilingual) → Transcribes to timestamped text & subtitles (TXT / SRT)
 - **Without Video**: Directly extracts clean web article content
 
 The built-in web interface allows you to play/scrub/download MP3 audio, jump via timestamps, search keywords, copy transcript text, and download TXT/SRT files.
@@ -21,7 +21,7 @@ link2text/
     ├── app.py           FastAPI entrypoint, job queue, download endpoints
     ├── extract.py       Multi-platform extractor (yt-dlp + dedicated parsers)
     ├── media.py         ffmpeg operations: MP3 conversion, silence detection, chunking
-    ├── asr.py           faster-whisper / OpenAI Whisper with chunking and merging
+    ├── asr.py           Dual-engine ASR (FunASR SenseVoice-Small for Chinese, faster-whisper for English)
     ├── errors.py        Human-readable error messages
     └── config.py        Configuration management
 ```

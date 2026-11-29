@@ -48,6 +48,15 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")      # tiny/base/small/
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "auto")     # auto | cuda | cpu
 WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "")  # 留空自动
 CHUNK_SECONDS = _int("CHUNK_SECONDS", 600)                    # 长音频分段长度
+ZH_ENGINE = os.environ.get("ZH_ENGINE", "funasr").lower()      # funasr | whisper
+SENSEVOICE_MODEL_ID = os.environ.get("SENSEVOICE_MODEL_ID", "iic/SenseVoiceSmall-onnx")
+VAD_MODEL_ID = os.environ.get("VAD_MODEL_ID", "iic/speech_fsmn_vad_zh-cn-16k-common-onnx")
+
+# ---- LLM 纠错层 ----
+ENABLE_LLM_CORRECTION = os.environ.get("ENABLE_LLM_CORRECTION", "false").lower() in ("true", "1", "yes")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 OPENAI_WHISPER_MODEL = os.environ.get("OPENAI_WHISPER_MODEL", "whisper-1")
