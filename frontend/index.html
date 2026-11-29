@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>链接转文字+音频</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎧</text></svg>">
+<style>
+:root{
+  --bg:#f5f6f8;--card:#fff;--text:#1d2129;--sub:#6b7280;--line:#e5e7eb;--pri:#2563eb;--pri2:#1d4ed8;
+  --ok:#16a34a;--err:#dc2626;--warn:#b45309;--mark:#fde68a;--active:#eff6ff;--radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f1115;--card:#181b22;--text:#e6e8eb;--sub:#9aa3af;--line:#2a2f3a;--pri:#3b82f6;--pri2:#60a5fa;
+    --mark:#854d0e;--active:#1e293b}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;align-items:center;gap:8px;padding:6px 2px 12px}
+header h1{font-size:20px;margin:0}
+header small{color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+textarea{width:100%;min-height:96px;resize:vertical;font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;
+  border:1.5px solid var(--line);background:transparent;color:var(--text);outline:none}
+textarea:focus{border-color:var(--pri)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row.mt{margin-top:10px}
+button,.btn,select{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);
+  padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--pri)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600;padding:10px 26px;font-size:16px}
+.primary:hover{background:var(--pri2)}
+.grow{flex:1}
+.hint{color:var(--sub);font-size:13px;margin-top:8px}
+/* 进度 */
+.steps{display:flex;list-style:none;margin:0 0 12px;padding:0;gap:4px}
+.steps li{flex:1;text-align:center;font-size:13px;color:var(--sub);position:relative;padding-top:26px}
+.steps li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:22px;height:22px;
+  border-radius:50%;border:2px solid var(--line);background:var(--card);line-height:18px;font-size:12px;font-weight:600}
+.steps li.active{color:var(--pri);font-weight:600}
+.steps li.active::before{border-color:var(--pri);color:var(--pri);animation:pulse 1.2s infinite}
+.steps li.done{color:var(--ok)}
+.steps li.done::before{content:"✓";border-color:var(--ok);background:var(--ok);color:#fff}
+.steps li.skip{opacity:.45;text-decoration:line-through}
+.steps li.fail{color:var(--err)}
+.steps li.fail::before{content:"✕";border-color:var(--err);background:var(--err);color:#fff}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(37,99,235,.15)}}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pri),#60a5fa);transition:width .4s}
+.detail{margin-top:8px;font-size:14px;color:var(--sub);word-break:break-all}
+/* 错误 */
+.error{border-color:var(--err);background:color-mix(in srgb,var(--err) 6%,var(--card))}
+.error h3{margin:0 0 6px;color:var(--err);font-size:17px}
+.error p{margin:4px 0;word-break:break-word}
+.error .ehint{color:var(--warn)}
+.error code{font-size:12px;color:var(--sub)}
+/* 播放器 */
+.player{position:sticky;top:0;z-index:10;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.player .ttl{font-weight:600;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+audio{width:100%;height:44px;display:block}
+.notes{margin:0 0 12px;padding:0;list-style:none}
+.notes li{font-size:13px;color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--card));
+  border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:10px;padding:6px 10px;margin-bottom:6px}
+.meta{font-size:12px;color:var(--sub)}
+/* 文字 */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.search{display:flex;align-items:center;gap:4px;flex:1;min-width:220px;border:1px solid var(--line);border-radius:10px;padding:0 6px}
+.search input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:inherit;padding:8px 4px;min-width:60px}
+.search button{border:0;padding:4px 8px}
+.search .cnt{font-size:12px;color:var(--sub);min-width:42px;text-align:center}
+.segments{max-height:62vh;overflow-y:auto;border-top:1px solid var(--line);padding-top:6px;scroll-behavior:smooth;
+  -webkit-overflow-scrolling:touch}
+.seg{display:flex;gap:10px;padding:6px 6px;border-radius:8px}
+.seg.active{background:var(--active)}
+.seg .ts{flex:none;font:12px/2 ui-monospace,Consolas,monospace;color:var(--pri);cursor:pointer;user-select:none;
+  padding:0 4px;border-radius:6px;height:24px}
+.seg .ts:hover{background:var(--active);text-decoration:underline}
+.seg .tx{flex:1;word-break:break-word;white-space:pre-wrap}
+.hide-ts .seg .ts{display:none}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+mark.cur{outline:2px solid var(--pri)}
+details.page{margin-top:4px}
+details.page summary{cursor:pointer;font-weight:600}
+details.page pre{white-space:pre-wrap;word-break:break-word;font:inherit;max-height:50vh;overflow:auto;margin:10px 0 0}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 16px;
+  border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
+.toast.show{opacity:.92}
+label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--sub);cursor:pointer;user-select:none}
+.foot{color:var(--sub);font-size:12px;text-align:center;margin-top:16px}
+.foot a{color:var(--sub)}
+[hidden]{display:none!important}
+@media (max-width:600px){
+  .wrap{padding:8px 10px 30px}
+  .primary{flex:1}
+  .steps li{font-size:11px}
+  .toolbar .btn,.toolbar button{padding:7px 10px;font-size:14px}
+  .segments{max-height:56vh}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>🎧 链接转文字+音频</h1><small>视频 → MP3 + 带时间戳文字</small></header>
+
+  <section class="card">
+    <textarea id="url" placeholder="在这里粘贴分享链接（也可以直接粘贴整段分享文案）&#10;例如：https://www.bilibili.com/video/BV…  /  https://v.douyin.com/…  /  公众号文章链接"></textarea>
+    <div class="row mt">
+      <select id="lang" title="识别语言">
+        <option value="auto">自动识别语言</option>
+        <option value="zh">中文</option>
+        <option value="en">英文</option>
+      </select>
+      <span class="grow"></span>
+      <button id="cancel" hidden>取消</button>
+      <button id="go" class="primary">提取</button>
+    </div>
+    <div class="hint">支持：YouTube · B站 · 抖音 · 快手 · 小红书 · 微信公众号文章 · 普通网页 / MP4 直链</div>
+  </section>
+
+  <section id="progress" class="card" hidden>
+    <ol class="steps" id="steps">
+      <li data-stage="fetch" data-n="1">抓取链接</li>
+      <li data-stage="download" data-n="2">下载视频</li>
+      <li data-stage="convert" data-n="3">转 MP3</li>
+      <li data-stage="transcribe" data-n="4">识别文字</li>
+      <li data-stage="done" data-n="5">完成</li>
+    </ol>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <section id="error" class="card error" hidden>
+    <h3 id="eTitle"></h3>
+    <p id="eMsg"></p>
+    <p class="ehint" id="eHint"></p>
+    <code id="eCode"></code>
+  </section>
+
+  <section id="result" hidden>
+    <div class="card player" id="player">
+      <div class="ttl" id="title"></div>
+      <audio id="audio" controls preload="metadata"></audio>
+      <div class="row mt">
+        <select id="rate" title="播放速度">
+          <option value="0.75">0.75x</option><option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option>
+        </select>
+        <label class="chk"><input type="checkbox" id="follow" checked>文字跟随播放</label>
+        <span class="grow"></span>
+        <a class="btn" id="dlMp3" href="#" download>⬇ 下载 MP3</a>
+      </div>
+    </div>
+    <div class="card player" id="textHead" hidden><div class="ttl" id="title2"></div><div class="meta">网页没有视频，已提取正文文字</div></div>
+
+    <ul class="notes" id="notes"></ul>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="search">
+          🔍<input id="q" type="search" placeholder="搜索关键词" enterkeyhint="search">
+          <span class="cnt" id="cnt"></span>
+          <button id="prev" title="上一个">↑</button><button id="next" title="下一个">↓</button>
+        </div>
+        <button id="copy">📋 复制</button>
+        <a class="btn" id="dlTxt" href="#" download>TXT</a>
+        <a class="btn" id="dlSrt" href="#" download>SRT</a>
+        <label class="chk" id="tsWrap"><input type="checkbox" id="showTs" checked>时间戳</label>
+      </div>
+      <div class="meta" id="meta"></div>
+      <div class="segments" id="segs"></div>
+    </div>
+
+    <details class="card page" id="pageBox" hidden>
+      <summary>网页正文</summary>
+      <pre id="pageText"></pre>
+    </details>
+
+    <div class="foot">结果仅临时保存在服务器，约 30 分钟后自动删除 · <a href="#" id="purge">立即删除服务器上的文件</a></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STAGES = ["fetch", "download", "convert", "transcribe", "done"];
+const WEIGHT = {fetch: [0, 8], download: [8, 40], convert: [40, 50], transcribe: [50, 100], done: [100, 100]};
+let jobId = null, timer = null, result = null, segEls = [], marks = [], markIdx = -1, activeIdx = -1, failCount = 0;
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
+}
+const esc = s => s.replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+function fmt(t) {
+  t = Math.max(0, Math.floor(t));
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60, p = n => String(n).padStart(2, "0");
+  return h ? `${p(h)}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+
+// ---------------------------------------------------------------- 提交 & 轮询
+async function start() {
+  const raw = $("url").value.trim();
+  if (!raw) { $("url").focus(); toast("请先粘贴链接"); return; }
+  await purge(true);
+  resetUI();
+  $("progress").hidden = false;
+  setBusy(true);
+  renderProgress({stage: "fetch", progress: 0, detail: "正在提交任务…", status: "running"});
+  try {
+    const r = await fetch("/api/jobs", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url: raw, language: $("lang").value})});
+    const j = await r.json();
+    if (!r.ok) { showError(j.error || {title: "提交失败", message: j.detail || r.statusText}); setBusy(false); return; }
+    jobId = j.id;
+    sessionStorage.setItem("jobId", jobId);
+    poll();
+  } catch (e) {
+    showError({title: "无法连接后端服务", message: "请确认后端已启动（start.bat / start.sh），错误：" + e.message});
+    setBusy(false);
+  }
+}
+
+async function poll() {
+  clearTimeout(timer);
+  if (!jobId) return;
+  try {
+    const r = await fetch(`/api/jobs/${jobId}`, {cache: "no-store"});
+    if (r.status === 404) {
+      const j = await r.json().catch(() => ({}));
+      sessionStorage.removeItem("jobId");
+      showError({title: "任务不存在", message: j.detail || "任务已过期被清理，请重新提取"});
+      setBusy(false); return;
+    }
+    const j = await r.json();
+    failCount = 0;
+    renderProgress(j);
+    if (j.status === "done") { setBusy(false); showResult(j.result); return; }
+    if (j.status === "error" || j.status === "cancelled") { setBusy(false); showError(j.error, j.stage); sessionStorage.removeItem("jobId"); return; }
+  } catch (e) {
+    if (++failCount > 5) { $("detail").textContent = "与后端的连接中断，正在重试…（" + e.message + "）"; }
+  }
+  timer = setTimeout(poll, 800);
+}
+
+function renderProgress(j) {
+  $("progress").hidden = false;
+  const idx = STAGES.indexOf(j.stage);
+  document.querySelectorAll("#steps li").forEach((li, i) => {
+    li.className = "";
+    if (j.status === "done") li.classList.add("done");
+    else if (i < idx) li.classList.add("done");
+    else if (i === idx) li.classList.add(j.status === "error" ? "fail" : "active");
+  });
+  const [a, b] = WEIGHT[j.stage] || [0, 0];
+  const pct = j.status === "done" ? 100 : a + (b - a) * (j.progress || 0);
+  $("bar").style.width = pct.toFixed(1) + "%";
+  $("detail").textContent = j.status === "done" ? "完成" : (j.detail || "");
+}
+
+function showError(err, stage) {
+  err = err || {title: "处理失败", message: "未知错误"};
+  $("error").hidden = false;
+  $("eTitle").textContent = "❌ " + (err.title || "处理失败");
+  $("eMsg").textContent = err.message || "";
+  $("eHint").textContent = err.hint ? "💡 " + err.hint : "";
+  $("eCode").textContent = err.code ? "错误码：" + err.code : "";
+  if (stage) {
+    const li = document.querySelector(`#steps li[data-stage="${stage}"]`);
+    if (li) { li.className = "fail"; }
+  }
+  $("bar").style.width = "100%"; $("bar").style.background = "var(--err)";
+}
+
+function setBusy(b) {
+  $("go").disabled = b; $("go").textContent = b ? "处理中…" : "提取";
+  $("cancel").hidden = !b;
+}
+
+function resetUI() {
+  clearTimeout(timer);
+  $("error").hidden = true; $("result").hidden = true;
+  $("bar").style.background = ""; $("bar").style.width = "0";
+  const a = $("audio"); a.pause(); a.removeAttribute("src"); a.load();
+  result = null; segEls = []; marks = []; activeIdx = -1;
+  $("segs").innerHTML = ""; $("q").value = ""; $("cnt").textContent = "";
+}
+
+async function cancel() {
+  if (!jobId) return;
+  await fetch(`/api/jobs/${jobId}`, {method: "DELETE"}).catch(() => {});
+  clearTimeout(timer); setBusy(false);
+  showError({title: "已取消", message: "任务已取消，临时文件已删除。"});
+  jobId = null; sessionStorage.removeItem("jobId");
+}
+
+async function purge(silent) {
+  if (!jobId) return;
+  const id = jobId; jobId = null; sessionStorage.removeItem("jobId");
+  await fetch(`/api/jobs/${id}`, {method: "DELETE"}).catch(() => {});
+  if (!silent) {
+    resetUI(); $("progress").hidden = true;
+    toast("服务器上的文件已删除");
+  }
+}
+
+// ---------------------------------------------------------------- 结果
+function showResult(r) {
+  result = r;
+  $("result").hidden = false;
+  const isVideo = r.type === "video";
+  $("player").hidden = !isVideo;
+  $("textHead").hidden = isVideo;
+  $("dlSrt").hidden = !isVideo; $("tsWrap").hidden = !isVideo;
+  $("title").textContent = $("title2").textContent = r.title || "（无标题）";
+  if (!isVideo) {
+    document.querySelectorAll("#steps li").forEach(li => {
+      if (["download", "convert", "transcribe"].includes(li.dataset.stage)) li.className = "skip";
+    });
+  }
+  $("notes").innerHTML = (r.notes || []).map(n => `<li>${esc(n)}</li>`).join("");
+  const base = `/api/jobs/${jobId}`;
+  if (isVideo) {
+    $("audio").src = base + "/audio";
+    $("audio").playbackRate = +$("rate").value;
+    $("dlMp3").href = base + "/download/mp3";
+    $("dlSrt").href = base + "/download/srt";
+    const langName = {zh: "中文", en: "英文"}[r.language] || r.language || "";
+    $("meta").textContent = `时长 ${fmt(r.duration || 0)} · ${r.segments.length} 段 · 语言 ${langName} · ${r.engine || ""} · 点击时间戳可跳转`;
+  } else {
+    $("meta").textContent = `共 ${r.text.length} 字`;
+  }
+  updateTxtLink();
+  if (r.page_text) { $("pageBox").hidden = false; $("pageText").textContent = r.page_text; }
+  else $("pageBox").hidden = true;
+  renderSegments();
+  $("result").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function updateTxtLink() {
+  if (!jobId || !result) return;
+  const ts = result.type === "video" && $("showTs").checked ? 1 : 0;
+  $("dlTxt").href = `/api/jobs/${jobId}/download/txt?timestamps=${ts}`;
+}
+
+function renderSegments() {
+  const box = $("segs");
+  const items = result.type === "video"
+    ? result.segments
+    : result.text.split(/\n+/).filter(s => s.trim()).map(t => ({text: t}));
+  if (!items.length) { box.innerHTML = `<div class="meta" style="padding:10px">没有识别到文字</div>`; segEls = []; return; }
+  box.innerHTML = items.map((s, i) =>
+    `<div class="seg" data-i="${i}">${s.start != null ? `<span class="ts" data-t="${s.start}">${fmt(s.start)}</span>` : ""}<span class="tx">${esc(s.text)}</span></div>`
+  ).join("");
+  segEls = [...box.querySelectorAll(".seg")];
+  segEls.forEach((el, i) => el._text = items[i].text);
+  doSearch();
+}
+
+// ---------------------------------------------------------------- 搜索
+function highlightText(text, re) {
+  if (!re) return esc(text);
+  let out = "", last = 0;
+  re.lastIndex = 0;
+  for (const m of text.matchAll(re)) {
+    if (!m[0]) break;
+    out += esc(text.slice(last, m.index)) + `<mark>${esc(m[0])}</mark>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+function doSearch() {
+  const q = $("q").value.trim();
+  marks = []; markIdx = -1;
+  const re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi") : null;
+  segEls.forEach(el => {
+    el.querySelector(".tx").innerHTML = highlightText(el._text, re);
+  });
+  if (re) {
+    marks = [...$("segs").querySelectorAll("mark")];
+    $("cnt").textContent = marks.length ? `0/${marks.length}` : "无结果";
+    if (marks.length) gotoMark(0);
+  } else $("cnt").textContent = "";
+}
+function gotoMark(i) {
+  if (!marks.length) return;
+  if (markIdx >= 0 && marks[markIdx]) marks[markIdx].classList.remove("cur");
+  markIdx = (i + marks.length) % marks.length;
+  const m = marks[markIdx]; m.classList.add("cur");
+  scrollInto(m.closest(".seg"));
+  $("cnt").textContent = `${markIdx + 1}/${marks.length}`;
+}
+function scrollInto(el) {
+  const box = $("segs");
+  const top = el.offsetTop - box.offsetTop - box.clientHeight / 3;
+  box.scrollTo({top, behavior: "smooth"});
+}
+
+// ---------------------------------------------------------------- 播放联动
+$("segs").addEventListener("click", e => {
+  const ts = e.target.closest(".ts");
+  if (!ts) return;
+  const a = $("audio");
+  a.currentTime = parseFloat(ts.dataset.t) + 0.01;
+  a.play().catch(() => {});
+});
+$("audio").addEventListener("timeupdate", () => {
+  if (!result || result.type !== "video" || !segEls.length) return;
+  const t = $("audio").currentTime, segs = result.segments;
+  let lo = 0, hi = segs.length - 1, idx = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (segs[mid].start <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
+  if (idx === activeIdx) return;
+  if (activeIdx >= 0 && segEls[activeIdx]) segEls[activeIdx].classList.remove("active");
+  activeIdx = idx;
+  if (idx >= 0) {
+    segEls[idx].classList.add("active");
+    if ($("follow").checked && !$("audio").paused) scrollInto(segEls[idx]);
+  }
+});
+$("rate").onchange = () => $("audio").playbackRate = +$("rate").value;
+
+// ---------------------------------------------------------------- 复制
+function plainText() {
+  if (!result) return "";
+  if (result.type === "video") {
+    return $("showTs").checked
+      ? result.segments.map(s => `[${fmt(s.start)}] ${s.text}`).join("\n")
+      : result.segments.map(s => s.text).join("\n");
+  }
+  return result.text;
+}
+async function copyText() {
+  const t = plainText();
+  try { await navigator.clipboard.writeText(t); }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast(`已复制 ${t.length} 字`);
+}
+
+// ---------------------------------------------------------------- 事件
+$("go").onclick = start;
+$("cancel").onclick = cancel;
+$("purge").onclick = e => { e.preventDefault(); purge(false); };
+$("copy").onclick = copyText;
+$("url").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start(); });
+let qTimer; $("q").addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(doSearch, 200); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); gotoMark(e.shiftKey ? markIdx - 1 : markIdx + 1); } });
+$("next").onclick = () => gotoMark(markIdx + 1);
+$("prev").onclick = () => gotoMark(markIdx - 1);
+$("showTs").onchange = () => { $("segs").classList.toggle("hide-ts", !$("showTs").checked); updateTxtLink(); };
+
+// 刷新页面后恢复正在进行/已完成的任务
+(function restore() {
+  const id = sessionStorage.getItem("jobId");
+  if (id) { jobId = id; setBusy(true); poll(); }
+})();
+</script>
+</body>
+</html>

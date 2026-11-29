@@ -1,0 +1,4 @@
+# 可选：NVIDIA 显卡加速（CUDA 12 / cuDNN 9 运行库，约 1GB）
+# 安装后 faster-whisper 会自动使用 GPU，速度提升 5~20 倍
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

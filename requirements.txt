@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+yt-dlp[default]
+requests>=2.31
+faster-whisper>=1.1
+imageio-ffmpeg>=0.5
+trafilatura>=1.8
+beautifulsoup4>=4.12
+zhconv>=1.4
