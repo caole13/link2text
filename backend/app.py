@@ -25,6 +25,7 @@ import config  # noqa: E402
 import extract  # noqa: E402
 import media  # noqa: E402
 from errors import AppError  # noqa: E402
+from llm_refiner import refine_segments, is_llm_enabled  # noqa: E402
 
 app = FastAPI(title="链接转文字+音频")
 executor = ThreadPoolExecutor(max_workers=config.MAX_PARALLEL_JOBS)
@@ -113,6 +114,12 @@ def run_job(job: Job):
             segs, lang, engine = asr.transcribe(
                 mp3, duration, job.language, job.dir,
                 lambda f, d: job.stage_update("transcribe", f, d), job.is_cancelled)
+
+            # ---- LLM 错别字纠错层 ----
+            if is_llm_enabled() and segs:
+                job.stage_update("refine", 0.9, "正在进行大模型上下文错别字校对…")
+                segs = refine_segments(segs, lambda f, d: job.stage_update("refine", f, d), job.is_cancelled)
+
             notes = list(res.notes)
             if not segs:
                 notes.append("没有识别到人声（可能是纯音乐或无语音视频），MP3 仍可播放和下载。")
