@@ -25,7 +25,7 @@ import config  # noqa: E402
 import extract  # noqa: E402
 import media  # noqa: E402
 from errors import AppError  # noqa: E402
-from llm_refiner import refine_segments, is_llm_enabled  # noqa: E402
+from llm_refiner import is_llm_enabled, merge_hotwords, refine_segments, summarize_transcript  # noqa: E402
 
 app = FastAPI(title="链接转文字+音频")
 executor = ThreadPoolExecutor(max_workers=config.MAX_PARALLEL_JOBS)
@@ -34,10 +34,11 @@ JOBS_LOCK = threading.Lock()
 
 
 class Job:
-    def __init__(self, url, language):
+    def __init__(self, url, language, hotwords=""):
         self.id = uuid.uuid4().hex
         self.url = url
         self.language = language
+        self.hotwords = (hotwords or "").strip()
         self.dir = config.WORK_DIR / self.id
         self.dir.mkdir(parents=True, exist_ok=True)
         self.status = "queued"         # queued | running | done | error | cancelled
@@ -113,12 +114,20 @@ def run_job(job: Job):
             job.stage_update("transcribe", 0, "正在准备语音识别…")
             segs, lang, engine = asr.transcribe(
                 mp3, duration, job.language, job.dir,
-                lambda f, d: job.stage_update("transcribe", f, d), job.is_cancelled)
+                lambda f, d: job.stage_update("transcribe", f, d), job.is_cancelled,
+                hotwords=job.hotwords)
 
-            # ---- LLM 错别字纠错层 ----
-            if is_llm_enabled() and segs:
-                job.stage_update("refine", 0.9, "正在进行大模型上下文错别字校对…")
-                segs = refine_segments(segs, lambda f, d: job.stage_update("refine", f, d), job.is_cancelled)
+            # ---- LLM 错别字纠错层 / 专名术语表映射 ----
+            _, glossary_pairs = merge_hotwords(config.HOTWORDS, job.hotwords)
+            if segs and (is_llm_enabled() or glossary_pairs):
+                if is_llm_enabled():
+                    job.stage_update("refine", 0.9, "正在进行大模型上下文错别字校对…")
+                segs = refine_segments(
+                    segs,
+                    lambda f, d: job.stage_update("refine", f, d),
+                    job.is_cancelled,
+                    hotwords=job.hotwords,
+                )
 
             notes = list(res.notes)
             if not segs:
@@ -179,6 +188,17 @@ def _get_job(job_id) -> Job:
 class JobIn(BaseModel):
     url: str
     language: str = "auto"
+    hotwords: str = ""
+
+
+class SegmentItem(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class SegmentsUpdateIn(BaseModel):
+    segments: list[SegmentItem]
 
 
 @app.post("/api/jobs")
@@ -188,11 +208,43 @@ def create_job(body: JobIn):
     except AppError as e:
         return JSONResponse({"error": e.to_dict()}, status_code=400)
     lang = body.language if body.language in ("auto", "zh", "en") else "auto"
-    job = Job(url, lang)
+    job = Job(url, lang, hotwords=body.hotwords)
     with JOBS_LOCK:
         JOBS[job.id] = job
     executor.submit(run_job, job)
     return {"id": job.id, "url": url}
+
+
+@app.put("/api/jobs/{job_id}/segments")
+def update_job_segments(job_id: str, body: SegmentsUpdateIn):
+    """支持前端在线编辑字幕后同步保存，供后续多格式导出与摘要复用。"""
+    job = _get_job(job_id)
+    if not job.result or job.result.get("type") != "video":
+        raise HTTPException(409, "当前任务尚未完成或不包含可编辑字幕")
+    cleaned = []
+    for item in body.segments:
+        st = round(max(0.0, float(item.start)), 2)
+        en = round(max(st, float(item.end)), 2)
+        cleaned.append({"start": st, "end": en, "text": item.text.strip()})
+    job.result["segments"] = cleaned
+    job.result["text"] = "\n".join(s["text"] for s in cleaned if s["text"])
+    job.updated = time.time()
+    return {"ok": True, "count": len(cleaned), "text": job.result["text"]}
+
+
+@app.post("/api/jobs/{job_id}/summary")
+def create_job_summary(job_id: str, force: int = 0):
+    """一键生成结构化摘要（核心摘要 + 关键论点 + 金句摘录）。"""
+    job = _get_job(job_id)
+    r = job.result
+    if not r:
+        raise HTTPException(409, "任务尚未完成")
+    if r.get("summary") and not force:
+        return r["summary"]
+    summary = summarize_transcript(r.get("title", ""), r.get("segments", []), r.get("text", ""))
+    r["summary"] = summary
+    job.updated = time.time()
+    return summary
 
 
 @app.get("/api/jobs/{job_id}")
@@ -292,6 +344,44 @@ def job_download(job_id: str, fmt: str, timestamps: int = 1):
             lines += [str(i), f"{_ts(s['start'])} --> {_ts(s['end'])}", s["text"], ""]
         return Response("\n".join(lines).encode("utf-8"), media_type="application/x-subrip; charset=utf-8",
                         headers=_attachment(base + ".srt"))
+    if fmt == "vtt":
+        if r["type"] != "video":
+            raise HTTPException(400, "纯文字结果没有时间轴，无法生成 WebVTT")
+        lines = ["WEBVTT", ""]
+        for i, s in enumerate(r["segments"], 1):
+            lines += [str(i), f"{_ts(s['start'], '.')} --> {_ts(s['end'], '.')}", s["text"], ""]
+        return Response("\n".join(lines).encode("utf-8"), media_type="text/vtt; charset=utf-8",
+                        headers=_attachment(base + ".vtt"))
+    if fmt == "md":
+        title = r.get("title") or base
+        md_lines = [f"# {title}", ""]
+        meta_parts = []
+        if r.get("platform"):
+            meta_parts.append(f"来源：{r['platform']}")
+        if r["type"] == "video":
+            meta_parts.append(f"时长：{_ts(r.get('duration') or 0, '.')[:-4]}")
+            meta_parts.append(f"分段：{len(r.get('segments') or [])} 段")
+            if r.get("language"):
+                meta_parts.append(f"语言：{r['language']}")
+            if r.get("engine"):
+                meta_parts.append(f"引擎：{r['engine']}")
+        if meta_parts:
+            md_lines += ["> " + " · ".join(meta_parts), ""]
+        if r.get("summary") and r["summary"].get("markdown"):
+            md_lines += [r["summary"]["markdown"].strip(), "", "---", ""]
+        md_lines += ["## 转录正文", ""]
+        if r["type"] == "video":
+            for s in r.get("segments") or []:
+                if timestamps:
+                    md_lines.append(f"- `[{_ts(s['start'], '.')[:-4]}]` {s['text']}")
+                else:
+                    md_lines.append(s["text"])
+        else:
+            md_lines.append(r.get("text") or "")
+        if r.get("page_text"):
+            md_lines += ["", "## 网页正文", "", r["page_text"]]
+        return Response("\n".join(md_lines).encode("utf-8"), media_type="text/markdown; charset=utf-8",
+                        headers=_attachment(base + ".md"))
     raise HTTPException(400, "不支持的格式")
 
 

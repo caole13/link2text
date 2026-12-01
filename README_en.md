@@ -7,7 +7,7 @@ Paste a share link → Automatically determine if there is a video:
 - **With Video**: Download audio track → ffmpeg to MP3 → **Dual-Engine Smart Routing** (Alibaba FunASR SenseVoice-Small for Chinese, faster-whisper large-v3-turbo for English & multilingual) → Transcribes to timestamped text & subtitles (TXT / SRT)
 - **Without Video**: Directly extracts clean web article content
 
-The built-in web interface allows you to play/scrub/download MP3 audio, jump via timestamps, search keywords, copy transcript text, and download TXT/SRT files.
+The built-in web interface allows you to play/scrub/download MP3 audio, jump via timestamps, **double-click segments for inline editing**, inject **custom hotwords / glossary replacements**, generate **one-click structured summaries**, search keywords, copy transcript text, and download **TXT / SRT / VTT / MD** files.
 
 ```
 link2text/
@@ -96,7 +96,8 @@ WHISPER_DEVICE=cuda
 | `CHUNK_SECONDS` | 600 | Chunk length (seconds) with intelligent silence boundary alignment |
 | `ENABLE_PUNCT_SPLIT` | true | Enable punctuation-based secondary splitting for long segments with exact timestamp conservation |
 | `SPLIT_MAX_SECONDS` / `SPLIT_MAX_CHARS` / `SPLIT_MIN_CHARS` | 8.0 / 32 / 6 | Thresholds for secondary splitting (max seconds, effective chars, minimum chars to avoid fragments) |
-| `ENABLE_LLM_CORRECTION` | false | Enable optional LLM homophone correction layer (requires `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`) |
+| `ENABLE_LLM_CORRECTION` | false | Enable optional LLM homophone correction & deep summary (requires `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`) |
+| `HOTWORDS` | – | Default hotwords / glossary mappings (comma-separated; supports plain terms and `wrong->right` exact replacements) |
 | `OPENAI_API_KEY` | – | Required if using OpenAI Whisper API backend |
 | `MAX_DURATION` | 10800 | Maximum allowed video duration in seconds (default: 3 hours) |
 | `MAX_FILESIZE_MB` | 2048 | Max download file size limit |

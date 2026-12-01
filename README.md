@@ -7,7 +7,7 @@
 - **有视频**：下载（只下音轨）→ ffmpeg 转 MP3 → **智能双引擎识别**（中文优先阿里 FunASR SenseVoice-Small，外文走 faster-whisper large-v3-turbo）→ 生成带精确毫秒时间戳的字幕与文稿
 - **没视频**：直接提取网页正文
 
-页面上可以播放 / 拖动 / 下载 MP3，点时间戳跳转，搜索关键词，复制文字，下载 TXT / SRT。
+页面上可以播放 / 拖动 / 下载 MP3，点时间戳跳转，**双击文字在线编辑字幕**，填写**专名热词/术语替换**，**一键生成结构化摘要**，搜索关键词，复制文字，下载 **TXT / SRT / VTT / MD**。
 
 ```
 link2text/
@@ -114,7 +114,8 @@ python backend/app.py
 | `CHUNK_SECONDS` | 600 | 长音频分段长度（秒），切点会自动对齐到静音处 |
 | `ENABLE_PUNCT_SPLIT` | true | 是否启用标点二级切分（把超长 VAD 段按标点拆成紧凑字幕行，严格守恒时码） |
 | `SPLIT_MAX_SECONDS` / `SPLIT_MAX_CHARS` / `SPLIT_MIN_CHARS` | 8.0 / 32 / 6 | 标点二级切分阈值（单段最大秒数、等效字数、防碎片最小字数） |
-| `ENABLE_LLM_CORRECTION` | false | 是否开启可选 LLM 同音错别字校对层（需配置 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`） |
+| `ENABLE_LLM_CORRECTION` | false | 是否开启可选 LLM 同音错别字校对与大模型深度摘要（需配置 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`） |
+| `HOTWORDS` | – | 默认专名热词 / 术语表（逗号分隔；支持普通专名与 `错词->正词` 离线/在线精确替换） |
 | `OPENAI_API_KEY` | – | 使用 OpenAI Whisper API 时填写（每段自动控制在 25MB 以下） |
 | `MAX_DURATION` | 10800 | 超过这个时长（秒）提示“视频太长” |
 | `MAX_FILESIZE_MB` | 2048 | 下载文件大小上限 |

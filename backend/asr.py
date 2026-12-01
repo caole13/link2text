@@ -213,13 +213,30 @@ def _load_model(on_status):
         raise AppError("ASR_ERROR", f"识别模型加载失败：{msg[:300]}", hint)
 
 
-def _transcribe_local(wav, language, chunk_dur, on_frac):
+def _build_whisper_prompt(lang, hotwords=""):
+    terms = [t.strip() for t in re.split(r"[,，;；\r\n]+", hotwords or "") if t.strip()]
+    # 若包含 "错词->正词"，只把正词喂给 Whisper 提示词
+    clean_terms = []
+    for t in terms:
+        if any(sep in t for sep in ("->", "=>", "→", "=")):
+            t = re.split(r"\s*(?:->|=>|→|=)\s*", t, maxsplit=1)[-1].strip()
+        if t and t not in clean_terms:
+            clean_terms.append(t)
+    base = ZH_PROMPT if lang == "zh" else ""
+    if clean_terms:
+        joined = "、".join(clean_terms[:50]) if lang == "zh" else ", ".join(clean_terms[:50])
+        suffix = f"专有名词：{joined}。" if lang == "zh" else f"Keywords: {joined}."
+        return f"{base}{suffix}".strip()
+    return base or None
+
+
+def _transcribe_local(wav, language, chunk_dur, on_frac, hotwords=""):
     model = _model
     lang = language
     if lang is None:
         _, info = model.transcribe(wav, language=None, vad_filter=True)
         lang = info.language
-    prompt = ZH_PROMPT if lang == "zh" else None
+    prompt = _build_whisper_prompt(lang, hotwords)
     segments, info = model.transcribe(wav, language=lang, vad_filter=True, beam_size=5,
                                       initial_prompt=prompt, condition_on_previous_text=False)
     out = []
@@ -229,13 +246,14 @@ def _transcribe_local(wav, language, chunk_dur, on_frac):
     return out, lang
 
 
-def _transcribe_openai(mp3, language):
+def _transcribe_openai(mp3, language, hotwords=""):
     data = {"model": config.OPENAI_WHISPER_MODEL, "response_format": "verbose_json",
             "timestamp_granularities[]": "segment"}
     if language:
         data["language"] = language
-        if language == "zh":
-            data["prompt"] = ZH_PROMPT
+    prompt = _build_whisper_prompt(language, hotwords)
+    if prompt:
+        data["prompt"] = prompt
     proxies = {"http": config.PROXY, "https": config.PROXY} if config.PROXY else None
     try:
         with open(mp3, "rb") as f:
@@ -255,10 +273,11 @@ def _transcribe_openai(mp3, language):
     return segs, lang_map.get(str(lang).lower(), lang)
 
 
-def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled):
+def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled, hotwords=""):
     """on_progress(frac 0~1, detail)。返回 (segments, language, engine_desc)"""
     backend = pick_backend()
     norm_lang = None if language in (None, "", "auto") else str(language).lower()
+    merged_hotwords = "\n".join(x for x in (config.HOTWORDS, hotwords) if x and x.strip())
 
     def check():
         if is_cancelled():
@@ -316,9 +335,9 @@ def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled
                         check()
                         on_progress((st + f * (en - st)) / duration,
                                     f"正在识别{label}（{_fmt(st + f * (en - st))} / {_fmt(duration)}）")
-                    segs, lang = _transcribe_local(str(part), detected, en - st, frac_cb)
+                    segs, lang = _transcribe_local(str(part), detected, en - st, frac_cb, hotwords=merged_hotwords)
                 else:
-                    segs, lang = _transcribe_openai(part, detected)
+                    segs, lang = _transcribe_openai(part, detected, hotwords=merged_hotwords)
             except AppError:
                 raise
             except Exception as e:  # noqa: BLE001

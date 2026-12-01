@@ -78,7 +78,15 @@ audio{width:100%;height:44px;display:block}
 .seg .ts{flex:none;font:12px/2 ui-monospace,Consolas,monospace;color:var(--pri);cursor:pointer;user-select:none;
   padding:0 4px;border-radius:6px;height:24px}
 .seg .ts:hover{background:var(--active);text-decoration:underline}
-.seg .tx{flex:1;word-break:break-word;white-space:pre-wrap}
+.seg .tx{flex:1;word-break:break-word;white-space:pre-wrap;border-radius:6px;padding:1px 4px}
+.seg .tx[contenteditable="true"]{outline:1.5px solid var(--pri);background:var(--bg);cursor:text}
+.seg.edited .ts::after{content:"•";margin-left:2px;color:var(--ok)}
+.hotwords{width:100%;margin-top:8px;font:inherit;font-size:14px;padding:8px 12px;border-radius:10px;
+  border:1px solid var(--line);background:transparent;color:var(--text);outline:none}
+.hotwords:focus{border-color:var(--pri)}
+.summary-box{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:14px;line-height:1.7;
+  margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--bg);max-height:45vh;overflow:auto}
+.badge{font-size:12px;color:var(--pri);background:var(--active);padding:2px 8px;border-radius:999px}
 .hide-ts .seg .ts{display:none}
 mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 mark.cur{outline:2px solid var(--pri)}
@@ -107,6 +115,7 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
 
   <section class="card">
     <textarea id="url" placeholder="在这里粘贴分享链接（也可以直接粘贴整段分享文案）&#10;例如：https://www.bilibili.com/video/BV…  /  https://v.douyin.com/…  /  公众号文章链接"></textarea>
+    <input id="hotwords" class="hotwords" type="text" placeholder="专名热词 / 精确替换（可选，逗号分隔，如：纪伯伦, 尼采, 希伯伦->纪伯伦）">
     <div class="row mt">
       <select id="lang" title="识别语言">
         <option value="auto">自动识别语言</option>
@@ -165,12 +174,26 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
           <button id="prev" title="上一个">↑</button><button id="next" title="下一个">↓</button>
         </div>
         <button id="copy">📋 复制</button>
+        <button id="genSummary">✨ 摘要</button>
         <a class="btn" id="dlTxt" href="#" download>TXT</a>
         <a class="btn" id="dlSrt" href="#" download>SRT</a>
+        <a class="btn" id="dlVtt" href="#" download>VTT</a>
+        <a class="btn" id="dlMd" href="#" download>MD</a>
         <label class="chk" id="tsWrap"><input type="checkbox" id="showTs" checked>时间戳</label>
       </div>
       <div class="meta" id="meta"></div>
       <div class="segments" id="segs"></div>
+    </div>
+
+    <div class="card" id="summaryCard" hidden>
+      <div class="row">
+        <strong>✨ 智能摘要</strong>
+        <span class="badge" id="summaryMode"></span>
+        <span class="grow"></span>
+        <button id="copySummary">复制摘要</button>
+        <button id="regenSummary">重新生成</button>
+      </div>
+      <pre class="summary-box" id="summaryText"></pre>
     </div>
 
     <details class="card page" id="pageBox" hidden>
@@ -186,7 +209,7 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
 <script>
 const $ = id => document.getElementById(id);
 const STAGES = ["fetch", "download", "convert", "transcribe", "done"];
-const WEIGHT = {fetch: [0, 8], download: [8, 40], convert: [40, 50], transcribe: [50, 100], done: [100, 100]};
+const WEIGHT = {fetch: [0, 8], download: [8, 40], convert: [40, 50], transcribe: [50, 92], refine: [92, 99], done: [100, 100]};
 let jobId = null, timer = null, result = null, segEls = [], marks = [], markIdx = -1, activeIdx = -1, failCount = 0;
 
 function toast(msg) {
@@ -211,7 +234,7 @@ async function start() {
   renderProgress({stage: "fetch", progress: 0, detail: "正在提交任务…", status: "running"});
   try {
     const r = await fetch("/api/jobs", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({url: raw, language: $("lang").value})});
+      body: JSON.stringify({url: raw, language: $("lang").value, hotwords: $("hotwords").value.trim()})});
     const j = await r.json();
     if (!r.ok) { showError(j.error || {title: "提交失败", message: j.detail || r.statusText}); setBusy(false); return; }
     jobId = j.id;
@@ -247,7 +270,8 @@ async function poll() {
 
 function renderProgress(j) {
   $("progress").hidden = false;
-  const idx = STAGES.indexOf(j.stage);
+  const stageKey = j.stage === "refine" ? "transcribe" : j.stage;
+  const idx = STAGES.indexOf(stageKey);
   document.querySelectorAll("#steps li").forEach((li, i) => {
     li.className = "";
     if (j.status === "done") li.classList.add("done");
@@ -281,11 +305,11 @@ function setBusy(b) {
 
 function resetUI() {
   clearTimeout(timer);
-  $("error").hidden = true; $("result").hidden = true;
+  $("error").hidden = true; $("result").hidden = true; $("summaryCard").hidden = true;
   $("bar").style.background = ""; $("bar").style.width = "0";
   const a = $("audio"); a.pause(); a.removeAttribute("src"); a.load();
   result = null; segEls = []; marks = []; activeIdx = -1;
-  $("segs").innerHTML = ""; $("q").value = ""; $("cnt").textContent = "";
+  $("segs").innerHTML = ""; $("q").value = ""; $("cnt").textContent = ""; $("summaryText").textContent = "";
 }
 
 async function cancel() {
@@ -313,7 +337,7 @@ function showResult(r) {
   const isVideo = r.type === "video";
   $("player").hidden = !isVideo;
   $("textHead").hidden = isVideo;
-  $("dlSrt").hidden = !isVideo; $("tsWrap").hidden = !isVideo;
+  $("dlSrt").hidden = !isVideo; $("dlVtt").hidden = !isVideo; $("tsWrap").hidden = !isVideo;
   $("title").textContent = $("title2").textContent = r.title || "（无标题）";
   if (!isVideo) {
     document.querySelectorAll("#steps li").forEach(li => {
@@ -327,12 +351,15 @@ function showResult(r) {
     $("audio").playbackRate = +$("rate").value;
     $("dlMp3").href = base + "/download/mp3";
     $("dlSrt").href = base + "/download/srt";
+    $("dlVtt").href = base + "/download/vtt";
     const langName = {zh: "中文", en: "英文"}[r.language] || r.language || "";
-    $("meta").textContent = `时长 ${fmt(r.duration || 0)} · ${r.segments.length} 段 · 语言 ${langName} · ${r.engine || ""} · 点击时间戳可跳转`;
+    $("meta").textContent = `时长 ${fmt(r.duration || 0)} · ${r.segments.length} 段 · 语言 ${langName} · ${r.engine || ""} · 点击时间戳跳转 · 双击文字可编辑`;
   } else {
     $("meta").textContent = `共 ${r.text.length} 字`;
   }
   updateTxtLink();
+  if (r.summary && r.summary.markdown) showSummary(r.summary);
+  else $("summaryCard").hidden = true;
   if (r.page_text) { $("pageBox").hidden = false; $("pageText").textContent = r.page_text; }
   else $("pageBox").hidden = true;
   renderSegments();
@@ -343,6 +370,7 @@ function updateTxtLink() {
   if (!jobId || !result) return;
   const ts = result.type === "video" && $("showTs").checked ? 1 : 0;
   $("dlTxt").href = `/api/jobs/${jobId}/download/txt?timestamps=${ts}`;
+  $("dlMd").href = `/api/jobs/${jobId}/download/md?timestamps=${ts}`;
 }
 
 function renderSegments() {
@@ -441,11 +469,101 @@ async function copyText() {
   toast(`已复制 ${t.length} 字`);
 }
 
+// ---------------------------------------------------------------- 双击编辑字幕 & 智能摘要
+$("segs").addEventListener("dblclick", e => {
+  if (!result || result.type !== "video") return;
+  const tx = e.target.closest(".tx");
+  if (!tx || tx.isContentEditable) return;
+  const segEl = tx.closest(".seg");
+  const idx = Number(segEl.dataset.i);
+  const origText = result.segments[idx].text;
+  tx.textContent = origText;
+  tx.contentEditable = "true";
+  tx.focus();
+
+  const finish = async save => {
+    tx.contentEditable = "false";
+    tx.removeEventListener("blur", onBlur);
+    tx.removeEventListener("keydown", onKey);
+    const nextText = tx.textContent.replace(/\s+/g, " ").trim();
+    if (!save || nextText === origText) {
+      segEl._text = origText;
+      doSearch();
+      return;
+    }
+    result.segments[idx].text = nextText;
+    result.text = result.segments.map(s => s.text).filter(Boolean).join("\n");
+    segEl._text = nextText;
+    segEl.classList.add("edited");
+    doSearch();
+    try {
+      const r = await fetch(`/api/jobs/${jobId}/segments`, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({segments: result.segments})
+      });
+      if (!r.ok) throw new Error(r.statusText);
+      toast("已保存字幕修改（导出与摘要自动同步）");
+    } catch (err) {
+      toast("保存到后端失败：" + err.message);
+    }
+  };
+  const onBlur = () => finish(true);
+  const onKey = ev => {
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); finish(true); }
+    else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
+  };
+  tx.addEventListener("blur", onBlur);
+  tx.addEventListener("keydown", onKey);
+});
+
+function showSummary(s) {
+  $("summaryCard").hidden = false;
+  $("summaryMode").textContent = s.mode === "llm" ? "大模型深度摘要" : "离线结构化导览";
+  $("summaryText").textContent = s.markdown || "";
+}
+
+async function generateSummary(force) {
+  if (!jobId || !result) return;
+  const btn = force ? $("regenSummary") : $("genSummary");
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = "生成中…";
+  try {
+    const r = await fetch(`/api/jobs/${jobId}/summary?force=${force ? 1 : 0}`, {method: "POST"});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    result.summary = j;
+    showSummary(j);
+    $("summaryCard").scrollIntoView({behavior: "smooth", block: "nearest"});
+    toast(j.mode === "llm" ? "智能摘要已生成" : "已生成离线结构化导览");
+  } catch (e) {
+    toast("生成摘要失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+async function copySummary() {
+  const t = $("summaryText").textContent;
+  if (!t) return;
+  try { await navigator.clipboard.writeText(t); }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast(`已复制摘要（${t.length} 字）`);
+}
+
 // ---------------------------------------------------------------- 事件
 $("go").onclick = start;
 $("cancel").onclick = cancel;
 $("purge").onclick = e => { e.preventDefault(); purge(false); };
 $("copy").onclick = copyText;
+$("genSummary").onclick = () => generateSummary(false);
+$("regenSummary").onclick = () => generateSummary(true);
+$("copySummary").onclick = copySummary;
 $("url").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start(); });
 let qTimer; $("q").addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(doSearch, 200); });
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); gotoMark(e.shiftKey ? markIdx - 1 : markIdx + 1); } });

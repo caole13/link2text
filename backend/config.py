@@ -65,6 +65,9 @@ SPLIT_MAX_SECONDS = _float("SPLIT_MAX_SECONDS", 8.0)
 SPLIT_MAX_CHARS = _int("SPLIT_MAX_CHARS", 32)
 SPLIT_MIN_CHARS = _int("SPLIT_MIN_CHARS", 6)
 
+# ---- 专名热词 / 术语表（逗号/分号/换行分隔，支持普通词与 "错词->正词" / "错词=正词" 映射）----
+HOTWORDS = os.environ.get("HOTWORDS", "")
+
 # ---- LLM 纠错层 ----
 ENABLE_LLM_CORRECTION = os.environ.get("ENABLE_LLM_CORRECTION", "false").lower() in ("true", "1", "yes")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
