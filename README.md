@@ -16,7 +16,11 @@ link2text/
 ├── requirements.txt     Python 依赖
 ├── requirements-gpu.txt 可选：NVIDIA 显卡加速
 ├── .env.example         配置模板（首次启动自动复制为 .env）
-├── frontend/index.html  前端（单文件 HTML+CSS+JS）
+├── frontend/
+│   ├── index.html       前端（App 风格单页 Web UI + PWA 安装入口）
+│   ├── manifest.json    PWA Web App 清单（支持独立窗口安装与 share_target）
+│   ├── sw.js            PWA Service Worker（外壳缓存 + /api/* 严格直连）
+│   └── icons/           自适应高清图标（192/512 PNG、Maskable PNG、SVG）
 └── backend/
     ├── app.py           FastAPI 入口、任务队列、下载接口、自动清理
     ├── extract.py       平台识别与抓取（yt-dlp + 抖音/快手/小红书/公众号专用解析 + 网页正文）

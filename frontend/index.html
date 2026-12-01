@@ -10,7 +10,9 @@
 <meta name="apple-mobile-web-app-title" content="链接转文字">
 <meta name="description" content="粘贴视频链接，一键得到 MP3 音频和带时间戳的文字稿。">
 <title>链接转文字 · 视频转 MP3 与文字稿</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎧</text></svg>">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
 :root{
   --bg:#f3f4fa;--card:#fff;--text:#191c26;--sub:#6b7280;--line:#e5e7f0;
@@ -45,6 +47,10 @@ html,body{margin:0;background:var(--bg);color:var(--text);
 .brand-tx small{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app-tag{margin-left:auto;flex:none;font-size:12px;color:var(--sub);border:1px solid var(--line);
   background:var(--card);padding:5px 11px;border-radius:999px;white-space:nowrap}
+.install-btn{flex:none;font-size:12px;font-weight:600;color:#fff;border:0;
+  background:linear-gradient(135deg,var(--pri),var(--pri2));padding:6px 12px;border-radius:999px;
+  box-shadow:0 3px 10px rgba(99,102,241,.32)}
+.install-btn:hover{transform:translateY(-1px);box-shadow:0 5px 14px rgba(99,102,241,.42)}
 /* ---- 布局 ---- */
 .wrap{max-width:980px;margin:0 auto;padding:18px 16px 48px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
@@ -190,6 +196,7 @@ label.chk{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:va
       <span class="brand-tx"><strong>链接转文字</strong><small>视频 → MP3 + 带时间戳文字</small></span>
     </div>
     <span class="app-tag">结果保留 30 分钟</span>
+    <button id="installBtn" class="install-btn" hidden>📲 安装 App</button>
   </div>
 </div>
 
@@ -673,7 +680,40 @@ $("showTs").onchange = () => { $("segs").classList.toggle("hide-ts", !$("showTs"
 (function restore() {
   const id = sessionStorage.getItem("jobId");
   if (id) { jobId = id; setBusy(true); poll(); }
+  // PWA share_target：从系统分享传入的链接自动填入输入框
+  const sp = new URLSearchParams(location.search);
+  const shared = (sp.get("url") || sp.get("text") || "").trim();
+  if (shared && !$("url").value.trim()) {
+    $("url").value = shared;
+    history.replaceState(null, "", "/");
+  }
 })();
+
+// PWA：注册 Service Worker 与一键安装提示
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  $("installBtn").hidden = false;
+});
+$("installBtn").onclick = async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const {outcome} = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  $("installBtn").hidden = true;
+  if (outcome === "accepted") toast("正在安装 Link2Text 为独立 App…");
+};
+window.addEventListener("appinstalled", () => {
+  $("installBtn").hidden = true;
+  deferredInstallPrompt = null;
+  toast("已安装为独立 App");
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
 </script>
 </body>
 </html>

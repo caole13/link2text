@@ -402,6 +402,46 @@ def index():
     return FileResponse(config.FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/manifest.json")
+def pwa_manifest():
+    path = config.FRONTEND_DIR / "manifest.json"
+    if not path.exists():
+        raise HTTPException(404, "manifest.json 不存在")
+    return FileResponse(path, media_type="application/manifest+json; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def pwa_service_worker():
+    path = config.FRONTEND_DIR / "sw.js"
+    if not path.exists():
+        raise HTTPException(404, "sw.js 不存在")
+    return FileResponse(path, media_type="application/javascript; charset=utf-8",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+_ICON_MIME = {
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webp": "image/webp",
+}
+
+
+@app.get("/icons/{filename:path}")
+def pwa_icon(filename: str):
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(404, "无效的图标路径")
+    icons_dir = (config.FRONTEND_DIR / "icons").resolve()
+    target = (icons_dir / filename).resolve()
+    if target.parent != icons_dir or not target.is_file():
+        raise HTTPException(404, "图标不存在")
+    mime = _ICON_MIME.get(target.suffix.lower())
+    if not mime:
+        raise HTTPException(404, "不支持的图标类型")
+    return FileResponse(target, media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
+
+
 def _startup():
     shutil.rmtree(config.WORK_DIR, ignore_errors=True)   # 清理上次残留
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)

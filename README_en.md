@@ -16,7 +16,11 @@ link2text/
 ├── requirements.txt     Core Python dependencies
 ├── requirements-gpu.txt Optional: NVIDIA GPU CUDA acceleration
 ├── .env.example         Configuration template
-├── frontend/index.html  Single-page Web UI (HTML+CSS+JS)
+├── frontend/
+│   ├── index.html       App-like Single-Page Web UI + PWA Install Prompt
+│   ├── manifest.json    Web App Manifest (standalone display & share_target)
+│   ├── sw.js            PWA Service Worker (shell cache + /api/* network bypass)
+│   └── icons/           Crisp PWA icons (192/512 PNG, Maskable PNG, SVG)
 └── backend/
     ├── app.py           FastAPI entrypoint, job queue, download endpoints
     ├── extract.py       Multi-platform extractor (yt-dlp + dedicated parsers)
