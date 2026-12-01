@@ -27,7 +27,9 @@ import media  # noqa: E402
 from errors import AppError  # noqa: E402
 from llm_refiner import is_llm_enabled, merge_hotwords, refine_segments, summarize_transcript  # noqa: E402
 
-app = FastAPI(title="链接转文字+音频")
+APP_VERSION = "1.0.0"
+
+app = FastAPI(title="链接转文字+音频", version=APP_VERSION)
 executor = ThreadPoolExecutor(max_workers=config.MAX_PARALLEL_JOBS)
 JOBS: dict = {}
 JOBS_LOCK = threading.Lock()
@@ -392,8 +394,8 @@ def health():
         backend = asr.pick_backend()
     except AppError as e:
         backend = "不可用：" + e.message
-    return {"ffmpeg": config.FFMPEG, "yt_dlp": yt_dlp.version.__version__, "asr_backend": backend,
-            "whisper_model": config.WHISPER_MODEL, "max_duration": config.MAX_DURATION,
+    return {"version": APP_VERSION, "ffmpeg": config.FFMPEG, "yt_dlp": yt_dlp.version.__version__,
+            "asr_backend": backend, "whisper_model": config.WHISPER_MODEL, "max_duration": config.MAX_DURATION,
             "cookies": Path(config.COOKIES_FILE).exists(), "proxy": bool(config.PROXY)}
 
 

@@ -1,0 +1,31 @@
+services:
+  link2text:
+    build: .
+    image: link2text:1.0.0
+    container_name: link2text
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - modelscope_cache:/root/.cache/modelscope
+      - hf_cache:/root/.cache/huggingface
+      # Optional: mount cookies.txt for login-gated platforms
+      # - ./cookies.txt:/app/cookies.txt:ro
+    # Optional: enable NVIDIA GPU acceleration (requires nvidia-container-toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  modelscope_cache:
+  hf_cache:

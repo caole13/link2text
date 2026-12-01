@@ -76,6 +76,14 @@ class TestPWA(unittest.TestCase):
         self.assertIn('id="installBtn"', html)
         self.assertIn('navigator.serviceWorker.register("/sw.js")', html)
 
+    def test_release_version_and_packaging_files(self):
+        r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json().get("version"), app_mod.APP_VERSION)
+        root = Path(__file__).resolve().parent.parent
+        for rel in ("Dockerfile", "docker-compose.yml", ".dockerignore", "CHANGELOG.md"):
+            self.assertTrue((root / rel).is_file(), f"Missing release artifact: {rel}")
+
 
 if __name__ == "__main__":
     unittest.main()

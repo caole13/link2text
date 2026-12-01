@@ -175,13 +175,32 @@ python backend/app.py
 - MP3 只保留到 `JOB_TTL`（默认 30 分钟）供下载，到期自动删除；页面上可点“立即删除服务器上的文件”
 - 服务启动和退出时都会清空临时目录（系统临时目录下的 `link2text_jobs`）
 
-## 六、API（给二次开发用）
+## 六、生产部署（Docker）与 PWA 安装
+
+### Docker 一键部署
+```bash
+docker compose up -d --build
+```
+访问 `http://127.0.0.1:8000` 即可使用（模型缓存自动持久化在 Docker Volume 中；如需 GPU 加速，取消 `docker-compose.yml` 中的 `deploy.resources.reservations.devices` 注释）。
+
+### 安装为独立 App（PWA）
+在电脑 Chrome / Edge 打开 `http://127.0.0.1:8000`（或在 HTTPS 环境下用手机浏览器打开），点击顶栏 **📲 安装 App** 或浏览器地址栏安装图标，即可一键安装为无地址栏的独立桌面/手机 App，并支持移动端系统分享菜单直接传入链接。
+
+### 运行单元测试
+```bash
+python -m unittest discover -s tests -v
+```
+
+## 七、API（给二次开发用）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/jobs` `{"url": "...", "language": "auto|zh|en"}` | 创建任务，返回 `id` |
-| GET | `/api/jobs/{id}` | 进度：`status` / `stage`（fetch→download→convert→transcribe→done）/ `progress` / `detail` / `error` / `result` |
+| POST | `/api/jobs` `{"url": "...", "language": "auto|zh|en", "hotwords": "..."}` | 创建任务（支持可选专名热词/映射），返回 `id` |
+| GET | `/api/jobs/{id}` | 进度：`status` / `stage`（fetch→download→convert→transcribe→refine→done）/ `progress` / `detail` / `error` / `result` |
 | GET | `/api/jobs/{id}/audio` | MP3（支持 Range，可拖动） |
-| GET | `/api/jobs/{id}/download/{mp3,txt,srt}` | 下载 |
+| PUT | `/api/jobs/{id}/segments` `{"segments": [...]}` | 保存前端编辑后的字幕文本 |
+| POST | `/api/jobs/{id}/summary?force=0|1` | 生成或重跑结构化摘要（支持大模型与离线导览兜底） |
+| GET | `/api/jobs/{id}/download/{mp3,txt,srt,vtt,md}` | 全格式下载（`txt`/`md` 支持 `?timestamps=0|1`） |
 | DELETE | `/api/jobs/{id}` | 取消任务 / 删除文件 |
-| GET | `/api/health` | 环境自检（ffmpeg、yt-dlp 版本、识别引擎） |
+| GET | `/api/health` | 环境自检（版本 `version`、ffmpeg、yt-dlp、识别引擎） |
+| GET | `/manifest.json` / `/sw.js` / `/icons/{name}` | 完整 PWA 清单、Service Worker 与自适应图标 |

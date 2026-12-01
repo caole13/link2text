@@ -134,16 +134,37 @@ WHISPER_DEVICE=cuda
 
 ---
 
-## 6. REST API
+## 6. Production Deployment (Docker) & PWA Installation
+
+### Docker Compose
+```bash
+docker compose up -d --build
+```
+Open `http://127.0.0.1:8000` (ModelScope & Hugging Face caches are persisted in Docker volumes; uncomment the NVIDIA GPU block in `docker-compose.yml` if using `nvidia-container-toolkit`).
+
+### Install as Standalone App (PWA)
+Open `http://127.0.0.1:8000` in Chrome / Edge (or via HTTPS on mobile), then click **📲 安装 App** in the top bar or the browser install icon to install Link2Text as a standalone desktop/mobile app with system `share_target` support.
+
+### Running Unit Tests
+```bash
+python -m unittest discover -s tests -v
+```
+
+---
+
+## 7. REST API
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/jobs` | Create transcription job: `{"url": "...", "language": "auto\|zh\|en"}` |
+| POST | `/api/jobs` | Create job: `{"url": "...", "language": "auto\|zh\|en", "hotwords": "..."}` |
 | GET | `/api/jobs/{id}` | Poll job progress and status |
 | GET | `/api/jobs/{id}/audio` | Stream MP3 audio (supports HTTP Range headers for scrubbing) |
-| GET | `/api/jobs/{id}/download/{fmt}` | Download output (`mp3`, `txt`, `srt`) |
+| PUT | `/api/jobs/{id}/segments` | Save inline-edited subtitle segments back to the job |
+| POST | `/api/jobs/{id}/summary` | Generate structured summary (LLM or transparent offline fallback) |
+| GET | `/api/jobs/{id}/download/{fmt}` | Download output (`mp3`, `txt`, `srt`, `vtt`, `md`) |
 | DELETE | `/api/jobs/{id}` | Cancel job and remove associated files immediately |
-| GET | `/api/health` | Healthcheck and environment diagnostics |
+| GET | `/api/health` | Healthcheck, app version, and environment diagnostics |
+| GET | `/manifest.json`, `/sw.js`, `/icons/{name}` | Complete PWA manifest, service worker, and adaptive icons |
 
 ---
 
