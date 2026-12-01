@@ -3,120 +3,211 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>链接转文字+音频</title>
+<meta name="theme-color" content="#6366f1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="链接转文字">
+<meta name="description" content="粘贴视频链接，一键得到 MP3 音频和带时间戳的文字稿。">
+<title>链接转文字 · 视频转 MP3 与文字稿</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎧</text></svg>">
 <style>
 :root{
-  --bg:#f5f6f8;--card:#fff;--text:#1d2129;--sub:#6b7280;--line:#e5e7eb;--pri:#2563eb;--pri2:#1d4ed8;
-  --ok:#16a34a;--err:#dc2626;--warn:#b45309;--mark:#fde68a;--active:#eff6ff;--radius:14px;
+  --bg:#f3f4fa;--card:#fff;--text:#191c26;--sub:#6b7280;--line:#e5e7f0;
+  --pri:#6366f1;--pri2:#8b5cf6;--pri-ink:#4f46e5;
+  --ok:#16a34a;--err:#dc2626;--warn:#b45309;--mark:#fef08a;--active:#eef2ff;
+  --radius:20px;--radius-sm:12px;
+  --shadow:0 1px 2px rgba(25,28,38,.05),0 10px 30px rgba(99,102,241,.08);
+  --shadow-lg:0 2px 6px rgba(25,28,38,.06),0 16px 40px rgba(99,102,241,.14);
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0f1115;--card:#181b22;--text:#e6e8eb;--sub:#9aa3af;--line:#2a2f3a;--pri:#3b82f6;--pri2:#60a5fa;
-    --mark:#854d0e;--active:#1e293b}
+  :root{--bg:#0b0c11;--card:#15171f;--text:#e8eaf0;--sub:#9aa3af;--line:#262a36;
+    --pri:#818cf8;--pri2:#a78bfa;--pri-ink:#a5b4fc;
+    --mark:#713f12;--active:#1f2338;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+    --shadow-lg:0 2px 8px rgba(0,0,0,.4),0 18px 44px rgba(0,0,0,.45)}
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);
-  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.wrap{max-width:860px;margin:0 auto;padding:12px 14px 40px}
-header{display:flex;align-items:center;gap:8px;padding:6px 2px 12px}
-header h1{font-size:20px;margin:0}
-header small{color:var(--sub)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
-textarea{width:100%;min-height:96px;resize:vertical;font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;
-  border:1.5px solid var(--line);background:transparent;color:var(--text);outline:none}
-textarea:focus{border-color:var(--pri)}
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+::selection{background:color-mix(in srgb,var(--pri) 28%,transparent)}
+/* ---- 顶栏（App 壳） ---- */
+.appbar{position:sticky;top:0;z-index:30;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg) 85%,transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.appbar-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.logo{width:40px;height:40px;flex:none;border-radius:13px;background:linear-gradient(135deg,var(--pri),var(--pri2));
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(99,102,241,.4)}
+.logo svg{width:22px;height:22px}
+.brand-tx{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.brand-tx strong{font-size:17px;letter-spacing:.2px}
+.brand-tx small{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-tag{margin-left:auto;flex:none;font-size:12px;color:var(--sub);border:1px solid var(--line);
+  background:var(--card);padding:5px 11px;border-radius:999px;white-space:nowrap}
+/* ---- 布局 ---- */
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 48px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}
+/* ---- 输入卡片 ---- */
+.composer{background:linear-gradient(180deg,color-mix(in srgb,var(--pri) 5%,var(--card)),var(--card) 55%)}
+.composer-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.composer-head label{font-weight:700;font-size:15px}
+.kbd-hint{margin-left:auto;font-size:12px;color:var(--sub)}
+textarea{width:100%;min-height:104px;resize:vertical;font:inherit;font-size:16px;line-height:1.6;
+  padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);
+  background:var(--bg);color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.16);background:var(--card)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.chip{font-size:12px;color:var(--sub);background:var(--bg);border:1px solid var(--line);
+  padding:3px 11px;border-radius:999px}
+.field{margin-top:12px}
+.field>label{display:block;font-size:13px;font-weight:600;color:var(--sub);margin-bottom:6px}
+.field>label span{font-weight:400;opacity:.8}
+.hotwords{width:100%;font:inherit;font-size:14px;padding:10px 14px;border-radius:12px;
+  border:1.5px solid var(--line);background:var(--bg);color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+.hotwords:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.16);background:var(--card)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.row.mt{margin-top:10px}
-button,.btn,select{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);
-  padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.row.mt{margin-top:14px}
+.composer-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+button,.btn,select{font:inherit;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);
+  padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+  transition:border-color .15s,background .15s,transform .12s}
 button:hover,.btn:hover{border-color:var(--pri)}
+button:focus-visible,.btn:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 button:disabled{opacity:.5;cursor:not-allowed}
-.primary{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600;padding:10px 26px;font-size:16px}
-.primary:hover{background:var(--pri2)}
+select{padding:8px 10px}
+.primary{background:linear-gradient(135deg,var(--pri),var(--pri2));border-color:transparent;color:#fff;
+  font-weight:700;padding:12px 30px;font-size:16px;border-radius:14px;
+  box-shadow:0 6px 18px rgba(99,102,241,.35)}
+.primary:hover{background:linear-gradient(135deg,var(--pri),var(--pri2));border-color:transparent;
+  transform:translateY(-1px);box-shadow:0 9px 22px rgba(99,102,241,.42)}
+.primary:active{transform:translateY(0)}
+.primary:disabled{transform:none}
 .grow{flex:1}
-.hint{color:var(--sub);font-size:13px;margin-top:8px}
-/* 进度 */
-.steps{display:flex;list-style:none;margin:0 0 12px;padding:0;gap:4px}
-.steps li{flex:1;text-align:center;font-size:13px;color:var(--sub);position:relative;padding-top:26px}
-.steps li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:22px;height:22px;
-  border-radius:50%;border:2px solid var(--line);background:var(--card);line-height:18px;font-size:12px;font-weight:600}
-.steps li.active{color:var(--pri);font-weight:600}
-.steps li.active::before{border-color:var(--pri);color:var(--pri);animation:pulse 1.2s infinite}
+/* ---- 进度 ---- */
+.steps{display:flex;list-style:none;margin:2px 0 16px;padding:0}
+.steps li{flex:1;text-align:center;font-size:13px;color:var(--sub);position:relative;padding-top:34px}
+.steps li::before{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--card);
+  line-height:22px;font-size:12px;font-weight:700;z-index:1;transition:all .3s}
+.steps li::after{content:"";position:absolute;top:13px;left:calc(-50% + 15px);right:calc(50% + 15px);
+  height:2px;background:var(--line)}
+.steps li:first-child::after{display:none}
+.steps li.active{color:var(--pri-ink);font-weight:700}
+.steps li.active::before{border-color:var(--pri);color:var(--pri);animation:pulse 1.4s infinite}
 .steps li.done{color:var(--ok)}
 .steps li.done::before{content:"✓";border-color:var(--ok);background:var(--ok);color:#fff}
-.steps li.skip{opacity:.45;text-decoration:line-through}
+.steps li.done::after{background:var(--ok)}
+.steps li.skip{opacity:.4;text-decoration:line-through}
 .steps li.fail{color:var(--err)}
 .steps li.fail::before{content:"✕";border-color:var(--err);background:var(--err);color:#fff}
-@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(37,99,235,.15)}}
-.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pri),#60a5fa);transition:width .4s}
-.detail{margin-top:8px;font-size:14px;color:var(--sub);word-break:break-all}
-/* 错误 */
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(99,102,241,.14)}}
+.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pri),var(--pri2));
+  border-radius:999px;transition:width .4s}
+.detail{margin-top:10px;font-size:14px;color:var(--sub);word-break:break-all}
+/* ---- 错误 ---- */
 .error{border-color:var(--err);background:color-mix(in srgb,var(--err) 6%,var(--card))}
 .error h3{margin:0 0 6px;color:var(--err);font-size:17px}
 .error p{margin:4px 0;word-break:break-word}
 .error .ehint{color:var(--warn)}
 .error code{font-size:12px;color:var(--sub)}
-/* 播放器 */
-.player{position:sticky;top:0;z-index:10;box-shadow:0 4px 16px rgba(0,0,0,.06)}
-.player .ttl{font-weight:600;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-audio{width:100%;height:44px;display:block}
-.notes{margin:0 0 12px;padding:0;list-style:none}
+/* ---- 播放器 ---- */
+.player{position:sticky;top:64px;z-index:10;box-shadow:var(--shadow-lg);
+  border-color:color-mix(in srgb,var(--pri) 28%,var(--line))}
+.player-top{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.disc{width:46px;height:46px;flex:none;border-radius:14px;background:linear-gradient(135deg,var(--pri),var(--pri2));
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(99,102,241,.35)}
+.disc svg{width:24px;height:24px}
+.player-tt{flex:1;min-width:0}
+.player-tt .ttl{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-sub{font-size:12px;color:var(--sub);margin-top:1px}
+audio{width:100%;height:44px;display:block;border-radius:10px}
+.notes{margin:0 0 14px;padding:0;list-style:none}
 .notes li{font-size:13px;color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--card));
-  border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:10px;padding:6px 10px;margin-bottom:6px}
+  border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:12px;padding:8px 12px;margin-bottom:6px}
 .meta{font-size:12px;color:var(--sub)}
-/* 文字 */
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-.search{display:flex;align-items:center;gap:4px;flex:1;min-width:220px;border:1px solid var(--line);border-radius:10px;padding:0 6px}
-.search input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:inherit;padding:8px 4px;min-width:60px}
-.search button{border:0;padding:4px 8px}
+/* ---- 文字区 ---- */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar button,.toolbar .btn{border-radius:999px;padding:8px 15px;font-size:14px}
+.search{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;border:1.5px solid var(--line);
+  border-radius:999px;padding:0 8px;background:var(--bg);transition:border-color .15s,box-shadow .15s}
+.search:focus-within{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.16);background:var(--card)}
+.search-ic{width:16px;height:16px;flex:none;color:var(--sub)}
+.search input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:inherit;padding:9px 4px;min-width:60px}
+.search button{border:0;padding:4px 8px;background:transparent;color:var(--sub)}
+.search button:hover{color:var(--pri)}
 .search .cnt{font-size:12px;color:var(--sub);min-width:42px;text-align:center}
-.segments{max-height:62vh;overflow-y:auto;border-top:1px solid var(--line);padding-top:6px;scroll-behavior:smooth;
-  -webkit-overflow-scrolling:touch}
-.seg{display:flex;gap:10px;padding:6px 6px;border-radius:8px}
-.seg.active{background:var(--active)}
-.seg .ts{flex:none;font:12px/2 ui-monospace,Consolas,monospace;color:var(--pri);cursor:pointer;user-select:none;
-  padding:0 4px;border-radius:6px;height:24px}
-.seg .ts:hover{background:var(--active);text-decoration:underline}
+.segments{max-height:62vh;overflow-y:auto;border-top:1px solid var(--line);padding:8px 2px 4px;
+  scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
+.seg{display:flex;gap:10px;padding:8px 10px;border-radius:12px;transition:background .15s}
+.seg:hover{background:color-mix(in srgb,var(--pri) 4%,var(--card))}
+.seg.active{background:var(--active);box-shadow:inset 3px 0 0 var(--pri)}
+.seg .ts{flex:none;font:12px/2 ui-monospace,Consolas,monospace;color:var(--pri-ink);cursor:pointer;user-select:none;
+  padding:0 8px;border-radius:8px;height:24px;background:var(--active)}
+.seg .ts:hover{background:color-mix(in srgb,var(--pri) 18%,var(--active));text-decoration:underline}
+.seg.active .ts{background:var(--pri);color:#fff}
 .seg .tx{flex:1;word-break:break-word;white-space:pre-wrap;border-radius:6px;padding:1px 4px}
-.seg .tx[contenteditable="true"]{outline:1.5px solid var(--pri);background:var(--bg);cursor:text}
+.seg .tx[contenteditable="true"]{outline:2px solid var(--pri);background:var(--bg);cursor:text}
 .seg.edited .ts::after{content:"•";margin-left:2px;color:var(--ok)}
-.hotwords{width:100%;margin-top:8px;font:inherit;font-size:14px;padding:8px 12px;border-radius:10px;
-  border:1px solid var(--line);background:transparent;color:var(--text);outline:none}
-.hotwords:focus{border-color:var(--pri)}
 .summary-box{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:14px;line-height:1.7;
-  margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--bg);max-height:45vh;overflow:auto}
-.badge{font-size:12px;color:var(--pri);background:var(--active);padding:2px 8px;border-radius:999px}
+  margin:12px 0 0;padding:14px;border-radius:14px;background:var(--bg);max-height:45vh;overflow:auto}
+.badge{font-size:12px;color:var(--pri-ink);background:var(--active);padding:3px 10px;border-radius:999px;font-weight:600}
 .hide-ts .seg .ts{display:none}
 mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 mark.cur{outline:2px solid var(--pri)}
 details.page{margin-top:4px}
 details.page summary{cursor:pointer;font-weight:600}
-details.page pre{white-space:pre-wrap;word-break:break-word;font:inherit;max-height:50vh;overflow:auto;margin:10px 0 0}
-.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 16px;
-  border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
-.toast.show{opacity:.92}
-label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--sub);cursor:pointer;user-select:none}
-.foot{color:var(--sub);font-size:12px;text-align:center;margin-top:16px}
+details.page pre{white-space:pre-wrap;word-break:break-word;font:inherit;max-height:50vh;overflow:auto;margin:12px 0 0}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2430;color:#fff;padding:10px 18px;
+  border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;
+  box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90vw;text-align:center}
+.toast.show{opacity:.96}
+label.chk{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--sub);cursor:pointer;user-select:none}
+.foot{color:var(--sub);font-size:12px;text-align:center;margin-top:18px}
 .foot a{color:var(--sub)}
 [hidden]{display:none!important}
 @media (max-width:600px){
-  .wrap{padding:8px 10px 30px}
-  .primary{flex:1}
+  .wrap{padding:14px 12px 36px}
+  .appbar-in{padding:9px 12px}
+  .app-tag{display:none}
+  .brand-tx small{font-size:11px}
+  .primary{flex:1;justify-content:center}
   .steps li{font-size:11px}
-  .toolbar .btn,.toolbar button{padding:7px 10px;font-size:14px}
+  .toolbar .btn,.toolbar button{padding:7px 12px;font-size:14px}
   .segments{max-height:56vh}
+  .player{top:60px}
+  .card{padding:15px}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header><h1>🎧 链接转文字+音频</h1><small>视频 → MP3 + 带时间戳文字</small></header>
+<div class="appbar">
+  <div class="appbar-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></span>
+      <span class="brand-tx"><strong>链接转文字</strong><small>视频 → MP3 + 带时间戳文字</small></span>
+    </div>
+    <span class="app-tag">结果保留 30 分钟</span>
+  </div>
+</div>
 
-  <section class="card">
+<div class="wrap">
+  <section class="card composer">
+    <div class="composer-head">
+      <label for="url">粘贴链接</label>
+      <span class="kbd-hint">Ctrl / ⌘ + Enter 快速提取</span>
+    </div>
     <textarea id="url" placeholder="在这里粘贴分享链接（也可以直接粘贴整段分享文案）&#10;例如：https://www.bilibili.com/video/BV…  /  https://v.douyin.com/…  /  公众号文章链接"></textarea>
-    <input id="hotwords" class="hotwords" type="text" placeholder="专名热词 / 精确替换（可选，逗号分隔，如：纪伯伦, 尼采, 希伯伦->纪伯伦）">
-    <div class="row mt">
+    <div class="chips" aria-label="支持的平台">
+      <span class="chip">YouTube</span><span class="chip">Bilibili</span><span class="chip">抖音</span><span class="chip">快手</span><span class="chip">小红书</span><span class="chip">微信公众号</span><span class="chip">MP4 直链</span>
+    </div>
+    <div class="field">
+      <label for="hotwords">专名热词 <span>· 可选</span></label>
+      <input id="hotwords" class="hotwords" type="text" placeholder="逗号分隔，如：纪伯伦, 尼采, 希伯伦->纪伯伦">
+    </div>
+    <div class="row mt composer-foot">
       <select id="lang" title="识别语言">
         <option value="auto">自动识别语言</option>
         <option value="zh">中文</option>
@@ -124,9 +215,8 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
       </select>
       <span class="grow"></span>
       <button id="cancel" hidden>取消</button>
-      <button id="go" class="primary">提取</button>
+      <button id="go" class="primary">开始提取</button>
     </div>
-    <div class="hint">支持：YouTube · B站 · 抖音 · 快手 · 小红书 · 微信公众号文章 · 普通网页 / MP4 直链</div>
   </section>
 
   <section id="progress" class="card" hidden>
@@ -150,16 +240,23 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
 
   <section id="result" hidden>
     <div class="card player" id="player">
-      <div class="ttl" id="title"></div>
+      <div class="player-top">
+        <span class="disc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+        <div class="player-tt">
+          <div class="ttl" id="title"></div>
+          <div class="player-sub">音频播放 · 点击时间戳跳转到对应位置</div>
+        </div>
+      </div>
       <audio id="audio" controls preload="metadata"></audio>
       <div class="row mt">
         <select id="rate" title="播放速度">
           <option value="0.75">0.75x</option><option value="1" selected>1.0x</option>
-          <option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option>
+          <option value="1.25">1.25x</option><option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
         </select>
         <label class="chk"><input type="checkbox" id="follow" checked>文字跟随播放</label>
         <span class="grow"></span>
-        <a class="btn" id="dlMp3" href="#" download>⬇ 下载 MP3</a>
+        <a class="btn" id="dlMp3" href="#" download>下载 MP3</a>
       </div>
     </div>
     <div class="card player" id="textHead" hidden><div class="ttl" id="title2"></div><div class="meta">网页没有视频，已提取正文文字</div></div>
@@ -169,12 +266,13 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
     <div class="card">
       <div class="toolbar">
         <div class="search">
-          🔍<input id="q" type="search" placeholder="搜索关键词" enterkeyhint="search">
+          <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="q" type="search" placeholder="搜索关键词" enterkeyhint="search">
           <span class="cnt" id="cnt"></span>
           <button id="prev" title="上一个">↑</button><button id="next" title="下一个">↓</button>
         </div>
-        <button id="copy">📋 复制</button>
-        <button id="genSummary">✨ 摘要</button>
+        <button id="copy">复制全文</button>
+        <button id="genSummary">生成摘要</button>
         <a class="btn" id="dlTxt" href="#" download>TXT</a>
         <a class="btn" id="dlSrt" href="#" download>SRT</a>
         <a class="btn" id="dlVtt" href="#" download>VTT</a>
@@ -187,7 +285,7 @@ label.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:va
 
     <div class="card" id="summaryCard" hidden>
       <div class="row">
-        <strong>✨ 智能摘要</strong>
+        <strong>智能摘要</strong>
         <span class="badge" id="summaryMode"></span>
         <span class="grow"></span>
         <button id="copySummary">复制摘要</button>
