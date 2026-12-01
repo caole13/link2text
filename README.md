@@ -21,7 +21,9 @@ link2text/
     ├── app.py           FastAPI 入口、任务队列、下载接口、自动清理
     ├── extract.py       平台识别与抓取（yt-dlp + 抖音/快手/小红书/公众号专用解析 + 网页正文）
     ├── media.py         ffmpeg：转 MP3、静音检测、切分
-    ├── asr.py           双引擎路由（FunASR SenseVoice-Small 中文 / faster-whisper 英文与外文）
+    ├── asr.py           双引擎路由（FunASR SenseVoice-Small 中文含标点/ITN / faster-whisper 英文与外文）
+    ├── segment_splitter.py 标点二级切分（长段按标点自动拆分、时间轴按字权重无损插值）
+    ├── llm_refiner.py   可选 LLM 上下文同音错别字校对层（1:1 保留时间戳）
     ├── errors.py        错误码 → 中文真实原因
     └── config.py        配置
 ```
@@ -110,6 +112,9 @@ python backend/app.py
 | `WHISPER_MODEL` | small | tiny / base / small / medium / large-v3 / large-v3-turbo |
 | `WHISPER_DEVICE` | auto | auto / cuda / cpu |
 | `CHUNK_SECONDS` | 600 | 长音频分段长度（秒），切点会自动对齐到静音处 |
+| `ENABLE_PUNCT_SPLIT` | true | 是否启用标点二级切分（把超长 VAD 段按标点拆成紧凑字幕行，严格守恒时码） |
+| `SPLIT_MAX_SECONDS` / `SPLIT_MAX_CHARS` / `SPLIT_MIN_CHARS` | 8.0 / 32 / 6 | 标点二级切分阈值（单段最大秒数、等效字数、防碎片最小字数） |
+| `ENABLE_LLM_CORRECTION` | false | 是否开启可选 LLM 同音错别字校对层（需配置 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`） |
 | `OPENAI_API_KEY` | – | 使用 OpenAI Whisper API 时填写（每段自动控制在 25MB 以下） |
 | `MAX_DURATION` | 10800 | 超过这个时长（秒）提示“视频太长” |
 | `MAX_FILESIZE_MB` | 2048 | 下载文件大小上限 |

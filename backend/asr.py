@@ -12,6 +12,7 @@ import requests
 import config
 from errors import AppError
 from media import cut_audio, detect_silences, plan_chunks
+from segment_splitter import split_long_segments
 
 _model = None
 _model_desc = ""
@@ -74,7 +75,7 @@ def _transcribe_funasr(mp3_path, duration, on_progress, is_cancelled):
     if not vad_res or not vad_res[0]:
         on_progress(0.2, "未检测到明确端点，正在全段识别…")
         wav, _ = librosa.load(str(mp3_path), sr=16000)
-        res = sv(wav, language="zh")
+        res = sv(wav, language="zh", textnorm="withitn")
         if res and res[0]:
             clean = re.sub(r"<\|.*?\|>", "", res[0]).strip()
             clean = convert(clean, "zh-cn")
@@ -99,7 +100,7 @@ def _transcribe_funasr(mp3_path, duration, on_progress, is_cancelled):
         frac = 0.15 + 0.85 * (idx / max(total_items, 1))
         on_progress(frac, f"正在用 FunASR 识别普通话… ({idx + 1}/{total_items})")
 
-        res = sv(chunk, language="zh")
+        res = sv(chunk, language="zh", textnorm="withitn")
         if res and res[0]:
             clean = re.sub(r"<\|.*?\|>", "", res[0]).strip()
             clean = convert(clean, "zh-cn")
@@ -281,6 +282,7 @@ def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled
 
         if use_funasr:
             segs, lang, engine = _transcribe_funasr(mp3_path, duration, on_progress, is_cancelled)
+            segs = _postprocess_segments(segs)
             return segs, lang, engine
 
         # 2. 其它语种或 Whisper 路由
@@ -338,8 +340,20 @@ def transcribe(mp3_path, duration, language, work_dir, on_progress, is_cancelled
                     s["text"] = convert(s["text"], "zh-cn")
             except Exception:
                 pass
+        all_segs = _postprocess_segments(all_segs)
         on_progress(1.0, "识别完成")
         return all_segs, detected, engine
+
+
+def _postprocess_segments(segs):
+    if config.ENABLE_PUNCT_SPLIT and segs:
+        return split_long_segments(
+            segs,
+            max_seconds=config.SPLIT_MAX_SECONDS,
+            max_chars=config.SPLIT_MAX_CHARS,
+            min_chars=config.SPLIT_MIN_CHARS,
+        )
+    return segs
 
 
 def _fmt(t):

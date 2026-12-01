@@ -21,7 +21,9 @@ link2text/
     ├── app.py           FastAPI entrypoint, job queue, download endpoints
     ├── extract.py       Multi-platform extractor (yt-dlp + dedicated parsers)
     ├── media.py         ffmpeg operations: MP3 conversion, silence detection, chunking
-    ├── asr.py           Dual-engine ASR (FunASR SenseVoice-Small for Chinese, faster-whisper for English)
+    ├── asr.py           Dual-engine ASR (FunASR SenseVoice-Small with punctuation/ITN for Chinese, faster-whisper for English)
+    ├── segment_splitter.py Punctuation-based secondary sentence splitting with zero-drift timestamp interpolation
+    ├── llm_refiner.py   Optional LLM homophone/slip correction layer (strict 1:1 timestamp preservation)
     ├── errors.py        Human-readable error messages
     └── config.py        Configuration management
 ```
@@ -92,6 +94,9 @@ WHISPER_DEVICE=cuda
 | `WHISPER_MODEL` | small | tiny / base / small / medium / large-v3 / large-v3-turbo |
 | `WHISPER_DEVICE` | auto | auto / cuda / cpu |
 | `CHUNK_SECONDS` | 600 | Chunk length (seconds) with intelligent silence boundary alignment |
+| `ENABLE_PUNCT_SPLIT` | true | Enable punctuation-based secondary splitting for long segments with exact timestamp conservation |
+| `SPLIT_MAX_SECONDS` / `SPLIT_MAX_CHARS` / `SPLIT_MIN_CHARS` | 8.0 / 32 / 6 | Thresholds for secondary splitting (max seconds, effective chars, minimum chars to avoid fragments) |
+| `ENABLE_LLM_CORRECTION` | false | Enable optional LLM homophone correction layer (requires `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`) |
 | `OPENAI_API_KEY` | – | Required if using OpenAI Whisper API backend |
 | `MAX_DURATION` | 10800 | Maximum allowed video duration in seconds (default: 3 hours) |
 | `MAX_FILESIZE_MB` | 2048 | Max download file size limit |
